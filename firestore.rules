@@ -1,0 +1,507 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitive Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(id) {
+      return id is string && id.size() >= 3 && id.size() <= 160 && id.matches('^[^/]+@[^/]+\\.[^/]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedEmailUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function userDocExists() {
+      return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isSignedInStaff() {
+      return request.auth != null && (
+        request.auth.token.email_verified == true ||
+        (userDocExists() && getUserDoc().data.authMethod == 'password')
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedInStaff() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmailUser() && request.auth.token.email == 'dsmanthai26@gmail.com';
+    }
+
+    function isActiveStaff() {
+      return isBootstrappedAdmin() || (
+        isSignedInStaff() &&
+        userDocExists() &&
+        getUserDoc().data.active == true &&
+        getUserDoc().data.role in ['ADMIN', 'DATA_ENTRY']
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isActiveStaff() &&
+        userDocExists() &&
+        getUserDoc().data.role == 'ADMIN'
+      );
+    }
+
+    function hasValidInviteForCaller(data) {
+      return isVerifiedEmailUser() &&
+        request.auth.token.email != null &&
+        exists(/databases/$(database)/documents/staff_invites/$(request.auth.token.email.lower())) &&
+        get(/databases/$(database)/documents/staff_invites/$(request.auth.token.email.lower())).data.active == true &&
+        get(/databases/$(database)/documents/staff_invites/$(request.auth.token.email.lower())).data.role == data.role &&
+        data.email.lower() == request.auth.token.email.lower() &&
+        data.active == true;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'email', 'role', 'active',
+          'authMethod', 'languagePreference', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'email', 'role', 'active',
+          'authMethod', 'languagePreference', 'createdBy', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 64 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['ADMIN', 'DATA_ENTRY'] &&
+        data.active is bool &&
+        data.authMethod in ['google', 'password'] &&
+        data.languagePreference in ['ta', 'en'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidStaffInvite(data) {
+      return data.keys().hasAll([
+          'email', 'username', 'displayName', 'role', 'active',
+          'authMethod', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'email', 'username', 'displayName', 'role', 'active',
+          'authMethod', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.username is string && data.username.size() >= 2 && data.username.size() <= 64 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
+        data.role in ['ADMIN', 'DATA_ENTRY'] &&
+        data.active is bool &&
+        data.authMethod in ['google', 'password'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGNDivision(data) {
+      return data.keys().hasAll([
+          'divisionId', 'code', 'divisionNameEnglish', 'divisionNameTamil',
+          'active', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'divisionId', 'code', 'divisionNameEnglish', 'divisionNameTamil',
+          'active', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.divisionId) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.divisionNameEnglish is string && data.divisionNameEnglish.size() >= 1 && data.divisionNameEnglish.size() <= 120 &&
+        data.divisionNameTamil is string && data.divisionNameTamil.size() >= 1 && data.divisionNameTamil.size() <= 120 &&
+        data.active is bool &&
+        data.isDemo is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSamurdhiBank(data) {
+      return data.keys().hasAll([
+          'bankId', 'code', 'bankNameEnglish', 'bankNameTamil', 'branch',
+          'active', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bankId', 'code', 'bankNameEnglish', 'bankNameTamil', 'branch',
+          'active', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.bankId) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.bankNameEnglish is string && data.bankNameEnglish.size() >= 1 && data.bankNameEnglish.size() <= 140 &&
+        data.bankNameTamil is string && data.bankNameTamil.size() >= 1 && data.bankNameTamil.size() <= 140 &&
+        data.branch is string && data.branch.size() <= 120 &&
+        data.active is bool &&
+        data.isDemo is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBeneficiary(data) {
+      return data.keys().hasAll([
+          'beneficiaryId', 'fullName', 'gnDivisionId', 'gnDivisionName',
+          'samurdhiBankId', 'samurdhiBankName', 'bankAccountNumber', 'accountNumberNormalized',
+          'ledgerTotalDeposited', 'ledgerTotalPaid', 'ledgerVersion',
+          'isDemo', 'isDeleted', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'beneficiaryId', 'fullName', 'gnDivisionId', 'gnDivisionName',
+          'samurdhiBankId', 'samurdhiBankName', 'bankAccountNumber', 'accountNumberNormalized',
+          'ledgerTotalDeposited', 'ledgerTotalPaid', 'ledgerVersion',
+          'nicNumber', 'phone', 'address',
+          'isDemo', 'isDeleted', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.beneficiaryId) && data.beneficiaryId.size() >= 3 && data.beneficiaryId.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 160 &&
+        isValidId(data.gnDivisionId) && data.gnDivisionId.size() <= 64 &&
+        data.gnDivisionName is string && data.gnDivisionName.size() >= 1 && data.gnDivisionName.size() <= 140 &&
+        isValidId(data.samurdhiBankId) && data.samurdhiBankId.size() <= 64 &&
+        data.samurdhiBankName is string && data.samurdhiBankName.size() >= 1 && data.samurdhiBankName.size() <= 140 &&
+        data.bankAccountNumber is string && data.bankAccountNumber.size() >= 3 && data.bankAccountNumber.size() <= 64 &&
+        data.accountNumberNormalized is string && data.accountNumberNormalized.size() >= 3 && data.accountNumberNormalized.size() <= 64 &&
+        (data.ledgerTotalDeposited is int || data.ledgerTotalDeposited is float) && data.ledgerTotalDeposited >= 0 &&
+        (data.ledgerTotalPaid is int || data.ledgerTotalPaid is float) && data.ledgerTotalPaid >= 0 &&
+        (data.ledgerVersion is int || data.ledgerVersion is float) && data.ledgerVersion >= 0 &&
+        (!('nicNumber' in data) || (data.nicNumber is string && data.nicNumber.size() <= 32)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
+        data.isDemo is bool &&
+        data.isDeleted is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBankDeposit(data) {
+      return data.keys().hasAll([
+          'depositId', 'beneficiaryId', 'beneficiaryName', 'samurdhiBankId',
+          'samurdhiBankName', 'bankAccountNumber', 'amount', 'depositDate',
+          'bankReferenceNumber', 'remarks', 'status', 'isDemo',
+          'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'depositId', 'beneficiaryId', 'beneficiaryName', 'samurdhiBankId',
+          'samurdhiBankName', 'bankAccountNumber', 'amount', 'depositDate',
+          'bankReferenceNumber', 'remarks', 'status', 'cancelReason', 'isDemo',
+          'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.depositId) && data.depositId.size() <= 64 &&
+        isValidId(data.beneficiaryId) && data.beneficiaryId.size() <= 40 &&
+        data.beneficiaryName is string && data.beneficiaryName.size() >= 1 && data.beneficiaryName.size() <= 160 &&
+        isValidId(data.samurdhiBankId) && data.samurdhiBankId.size() <= 64 &&
+        data.samurdhiBankName is string && data.samurdhiBankName.size() >= 1 && data.samurdhiBankName.size() <= 140 &&
+        data.bankAccountNumber is string && data.bankAccountNumber.size() >= 1 && data.bankAccountNumber.size() <= 64 &&
+        (data.amount is int || data.amount is float) && data.amount > 0 &&
+        data.depositDate is string && data.depositDate.size() <= 20 && data.depositDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.bankReferenceNumber is string && data.bankReferenceNumber.size() <= 80 &&
+        data.remarks is string && data.remarks.size() <= 400 &&
+        data.status in ['ACTIVE', 'CANCELLED'] &&
+        (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 400)) &&
+        data.isDemo is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentTransaction(data) {
+      return data.keys().hasAll([
+          'paymentId', 'beneficiaryId', 'beneficiaryName', 'amount',
+          'paymentDate', 'paymentReferenceNumber', 'remarks', 'status',
+          'adminOverrideApproved', 'isDemo', 'createdBy', 'createdByName',
+          'recordedAtIso', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'paymentId', 'beneficiaryId', 'beneficiaryName', 'amount',
+          'paymentDate', 'paymentReferenceNumber', 'remarks', 'status',
+          'editReason', 'cancelReason', 'adminOverrideApproved', 'adminOverrideReason',
+          'isDemo', 'createdBy', 'createdByName', 'recordedAtIso',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.paymentId) && data.paymentId.size() <= 64 &&
+        isValidId(data.beneficiaryId) && data.beneficiaryId.size() <= 40 &&
+        data.beneficiaryName is string && data.beneficiaryName.size() >= 1 && data.beneficiaryName.size() <= 160 &&
+        (data.amount is int || data.amount is float) && data.amount > 0 &&
+        data.paymentDate is string && data.paymentDate.size() <= 20 && data.paymentDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.paymentReferenceNumber is string && data.paymentReferenceNumber.size() >= 1 && data.paymentReferenceNumber.size() <= 80 &&
+        data.remarks is string && data.remarks.size() <= 400 &&
+        data.status in ['ACTIVE', 'CANCELLED'] &&
+        (!('editReason' in data) || (data.editReason is string && data.editReason.size() <= 400)) &&
+        (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 400)) &&
+        data.adminOverrideApproved is bool &&
+        (!('adminOverrideReason' in data) || (data.adminOverrideReason is string && data.adminOverrideReason.size() <= 400)) &&
+        data.isDemo is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.recordedAtIso is string && data.recordedAtIso.size() >= 10 && data.recordedAtIso.size() <= 40 &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'logId', 'action', 'collection', 'documentId', 'summary', 'reason',
+          'performedBy', 'performedByName', 'performedByRole', 'isDemo', 'performedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'logId', 'action', 'collection', 'documentId', 'summary', 'reason',
+          'oldValues', 'newValues',
+          'performedBy', 'performedByName', 'performedByRole', 'isDemo', 'performedAt'
+        ]) &&
+        isValidId(data.logId) && data.logId.size() <= 64 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.collection is string && data.collection.size() >= 1 && data.collection.size() <= 60 &&
+        data.documentId is string && data.documentId.size() >= 1 && data.documentId.size() <= 80 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+        data.reason is string && data.reason.size() <= 400 &&
+        (!('oldValues' in data) || (data.oldValues is string && data.oldValues.size() <= 2000)) &&
+        (!('newValues' in data) || (data.newValues is string && data.newValues.size() <= 2000)) &&
+        data.performedBy is string && data.performedBy.size() >= 1 && data.performedBy.size() <= 128 &&
+        data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 120 &&
+        data.performedByRole is string && data.performedByRole.size() >= 1 && data.performedByRole.size() <= 32 &&
+        data.isDemo is bool &&
+        data.performedAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll([
+          'settingId', 'defaultLanguage', 'officeTitleEn', 'officeTitleTa',
+          'beneficiaryIdPrefix', 'demoSeeded', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'settingId', 'defaultLanguage', 'officeTitleEn', 'officeTitleTa',
+          'beneficiaryIdPrefix', 'demoSeeded', 'updatedBy', 'updatedAt'
+        ]) &&
+        isValidId(data.settingId) && data.settingId.size() <= 64 &&
+        data.defaultLanguage in ['ta', 'en'] &&
+        data.officeTitleEn is string && data.officeTitleEn.size() >= 1 && data.officeTitleEn.size() <= 160 &&
+        data.officeTitleTa is string && data.officeTitleTa.size() >= 1 && data.officeTitleTa.size() <= 160 &&
+        data.beneficiaryIdPrefix is string && data.beneficiaryIdPrefix.size() >= 1 && data.beneficiaryIdPrefix.size() <= 24 &&
+        data.demoSeeded is bool &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // 1. users (PII isolated: get by owner or admin, list by admin only; owners can update only languagePreference / lastLoginAt)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerifiedEmailUser() && isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && isBootstrappedAdmin() && incoming().role == 'ADMIN' && incoming().active == true) ||
+          (isOwner(userId) && hasValidInviteForCaller(incoming()))
+        );
+      allow update: if isValidId(userId) && isSignedInStaff() && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'languagePreference', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin() &&
+        request.auth.uid != userId &&
+        existing().email.lower() != 'dsmanthai26@gmail.com';
+    }
+
+    // Staff Invites
+    match /staff_invites/{inviteId} {
+      allow get: if isValidEmailKey(inviteId) && (isAdmin() || (isVerifiedEmailUser() && request.auth.token.email.lower() == inviteId));
+      allow list: if isAdmin();
+      allow create: if isValidEmailKey(inviteId) && isAdmin() && isValidStaffInvite(incoming()) &&
+        incoming().email.lower() == inviteId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidEmailKey(inviteId) && isAdmin() && isValidStaffInvite(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidEmailKey(inviteId) && isAdmin() &&
+        inviteId != 'dsmanthai26@gmail.com' &&
+        (request.auth.token.email == null || request.auth.token.email.lower() != inviteId);
+    }
+
+    // 5. gnDivisions
+    match /gnDivisions/{divisionId} {
+      allow get: if isValidId(divisionId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(divisionId) && isActiveStaff() && isValidGNDivision(incoming()) &&
+        incoming().divisionId == divisionId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(divisionId) && isAdmin() && isValidGNDivision(incoming()) &&
+        incoming().divisionId == existing().divisionId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(divisionId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // 6. samurdhiBanks
+    match /samurdhiBanks/{bankId} {
+      allow get: if isValidId(bankId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(bankId) && isActiveStaff() && isValidSamurdhiBank(incoming()) &&
+        incoming().bankId == bankId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(bankId) && isAdmin() && isValidSamurdhiBank(incoming()) &&
+        incoming().bankId == existing().bankId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(bankId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // 2. beneficiaries (with atomic ledgerTotalDeposited/ledgerTotalPaid consistency check)
+    match /beneficiaries/{beneficiaryId} {
+      allow get: if isValidId(beneficiaryId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(beneficiaryId) && isActiveStaff() && isValidBeneficiary(incoming()) &&
+        incoming().beneficiaryId == beneficiaryId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().isDeleted == false &&
+        incoming().ledgerTotalPaid == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(beneficiaryId) && isActiveStaff() && isValidBeneficiary(incoming()) &&
+        incoming().beneficiaryId == existing().beneficiaryId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().isDemo == existing().isDemo &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().isDeleted == false &&
+            incoming().ledgerTotalPaid <= incoming().ledgerTotalDeposited &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'gnDivisionId', 'gnDivisionName',
+              'samurdhiBankId', 'samurdhiBankName', 'bankAccountNumber', 'accountNumberNormalized',
+              'nicNumber', 'phone', 'address',
+              'ledgerTotalDeposited', 'ledgerTotalPaid', 'ledgerVersion', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(beneficiaryId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // 3. bankDeposits (Separate ledger linked to beneficiaryId)
+    match /bankDeposits/{depositId} {
+      allow get: if isValidId(depositId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(depositId) && isActiveStaff() && isValidBankDeposit(incoming()) &&
+        incoming().depositId == depositId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/beneficiaries/$(incoming().beneficiaryId));
+      allow update: if isValidId(depositId) && isAdmin() && isValidBankDeposit(incoming()) &&
+        incoming().depositId == existing().depositId &&
+        incoming().beneficiaryId == existing().beneficiaryId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().isDemo == existing().isDemo &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(depositId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // 4. payments (Atomic negative-balance guard enforced at database level via getAfter)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(paymentId) && isActiveStaff() && isValidPaymentTransaction(incoming()) &&
+        incoming().paymentId == paymentId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!incoming().adminOverrideApproved || isAdmin()) &&
+        existsAfter(/databases/$(database)/documents/beneficiaries/$(incoming().beneficiaryId)) &&
+        (
+          isAdmin() ||
+          getAfter(/databases/$(database)/documents/beneficiaries/$(incoming().beneficiaryId)).data.ledgerTotalPaid <=
+          getAfter(/databases/$(database)/documents/beneficiaries/$(incoming().beneficiaryId)).data.ledgerTotalDeposited
+        );
+      allow update: if isValidId(paymentId) && isAdmin() && isValidPaymentTransaction(incoming()) &&
+        incoming().paymentId == existing().paymentId &&
+        incoming().beneficiaryId == existing().beneficiaryId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().recordedAtIso == existing().recordedAtIso &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().isDemo == existing().isDemo &&
+        incoming().updatedAt == request.time &&
+        (
+          (incoming().status == 'CANCELLED' && 'cancelReason' in incoming() && incoming().cancelReason.size() >= 3) ||
+          (incoming().status == 'ACTIVE' && 'editReason' in incoming() && incoming().editReason.size() >= 3)
+        );
+      allow delete: if isValidId(paymentId) && isAdmin() && existing().isDemo == true;
+    }
+
+    // 7. auditLogs (Append-only immutable trail; readable by Admin only)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isActiveStaff() && isValidAuditLog(incoming()) &&
+        incoming().logId == logId &&
+        incoming().performedBy == request.auth.uid &&
+        incoming().performedAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // App Settings
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(settingId) && isAdmin() && isValidAppSettings(incoming()) &&
+        incoming().settingId == settingId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidAppSettings(incoming()) &&
+        incoming().settingId == existing().settingId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

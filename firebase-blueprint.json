@@ -1,0 +1,231 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authorized staff user profile with role-based access control and language preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_.\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["ADMIN", "DATA_ENTRY"], "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "authMethod": { "type": "string", "enum": ["google", "password"], "maxLength": 20 },
+        "languagePreference": { "type": "string", "enum": ["ta", "en"], "maxLength": 8 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "email", "role", "active", "authMethod", "languagePreference", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Admin-issued staff authorization keyed by normalized lowercase email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_.\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN", "DATA_ENTRY"], "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "authMethod": { "type": "string", "enum": ["google", "password"], "maxLength": 20 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "username", "displayName", "role", "active", "authMethod", "createdBy", "createdAt", "updatedAt"]
+    },
+    "GNDivision": {
+      "title": "GNDivision",
+      "description": "Grama Niladhari Division master record.",
+      "type": "object",
+      "properties": {
+        "divisionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "divisionNameEnglish": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "divisionNameTamil": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["divisionId", "code", "divisionNameEnglish", "divisionNameTamil", "active", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SamurdhiBank": {
+      "title": "SamurdhiBank",
+      "description": "Samurdhi Bank master record.",
+      "type": "object",
+      "properties": {
+        "bankId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "bankNameEnglish": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "bankNameTamil": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "branch": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bankId", "code", "bankNameEnglish", "bankNameTamil", "branch", "active", "isDemo", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Beneficiary": {
+      "title": "Beneficiary",
+      "description": "Dithwa housing beneficiary master profile with atomic transaction ledger guard fields.",
+      "type": "object",
+      "properties": {
+        "beneficiaryId": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "gnDivisionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gnDivisionName": { "type": "string", "maxLength": 140 },
+        "samurdhiBankId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "samurdhiBankName": { "type": "string", "maxLength": 140 },
+        "bankAccountNumber": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "accountNumberNormalized": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "ledgerTotalDeposited": { "type": "number" },
+        "ledgerTotalPaid": { "type": "number" },
+        "ledgerVersion": { "type": "number" },
+        "nicNumber": { "type": "string", "maxLength": 32 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 240 },
+        "isDemo": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["beneficiaryId", "fullName", "gnDivisionId", "gnDivisionName", "samurdhiBankId", "samurdhiBankName", "bankAccountNumber", "accountNumberNormalized", "ledgerTotalDeposited", "ledgerTotalPaid", "ledgerVersion", "isDemo", "isDeleted", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "BankDeposit": {
+      "title": "BankDeposit",
+      "description": "Individual bank deposit ledger record linked to a beneficiary.",
+      "type": "object",
+      "properties": {
+        "depositId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beneficiaryId": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beneficiaryName": { "type": "string", "maxLength": 160 },
+        "samurdhiBankId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "samurdhiBankName": { "type": "string", "maxLength": 140 },
+        "bankAccountNumber": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "number" },
+        "depositDate": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "bankReferenceNumber": { "type": "string", "maxLength": 80 },
+        "remarks": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["ACTIVE", "CANCELLED"], "maxLength": 20 },
+        "cancelReason": { "type": "string", "maxLength": 400 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["depositId", "beneficiaryId", "beneficiaryName", "samurdhiBankId", "samurdhiBankName", "bankAccountNumber", "amount", "depositDate", "bankReferenceNumber", "remarks", "status", "isDemo", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Individual disbursement payment transaction linked to a beneficiary.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beneficiaryId": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beneficiaryName": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "paymentReferenceNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "remarks": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["ACTIVE", "CANCELLED"], "maxLength": 20 },
+        "editReason": { "type": "string", "maxLength": 400 },
+        "cancelReason": { "type": "string", "maxLength": 400 },
+        "adminOverrideApproved": { "type": "boolean" },
+        "adminOverrideReason": { "type": "string", "maxLength": 400 },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "recordedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "beneficiaryId", "beneficiaryName", "amount", "paymentDate", "paymentReferenceNumber", "remarks", "status", "adminOverrideApproved", "isDemo", "createdBy", "createdByName", "recordedAtIso", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable financial and administrative audit trail entry.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 80 },
+        "collection": { "type": "string", "maxLength": 60 },
+        "documentId": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "oldValues": { "type": "string", "maxLength": 2000 },
+        "newValues": { "type": "string", "maxLength": 2000 },
+        "performedBy": { "type": "string", "maxLength": 128 },
+        "performedByName": { "type": "string", "maxLength": 120 },
+        "performedByRole": { "type": "string", "maxLength": 32 },
+        "isDemo": { "type": "boolean" },
+        "performedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "action", "collection", "documentId", "summary", "reason", "performedBy", "performedByName", "performedByRole", "isDemo", "performedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Divisional Secretariat office settings and configuration.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultLanguage": { "type": "string", "enum": ["ta", "en"], "maxLength": 8 },
+        "officeTitleEn": { "type": "string", "maxLength": 160 },
+        "officeTitleTa": { "type": "string", "maxLength": 160 },
+        "beneficiaryIdPrefix": { "type": "string", "maxLength": 24 },
+        "demoSeeded": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "defaultLanguage", "officeTitleEn", "officeTitleTa", "beneficiaryIdPrefix", "demoSeeded", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Staff user accounts, role assignments, and per-user language preference"
+    },
+    "/staff_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Admin-issued staff authorizations keyed by lowercase email"
+    },
+    "/gnDivisions/{divisionId}": {
+      "schema": { "$ref": "#/entities/GNDivision" },
+      "description": "Grama Niladhari Divisions"
+    },
+    "/samurdhiBanks/{bankId}": {
+      "schema": { "$ref": "#/entities/SamurdhiBank" },
+      "description": "Samurdhi Banks"
+    },
+    "/beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/Beneficiary" },
+      "description": "Registered Dithwa house beneficiaries"
+    },
+    "/bankDeposits/{depositId}": {
+      "schema": { "$ref": "#/entities/BankDeposit" },
+      "description": "Individual bank deposits per beneficiary"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentTransaction" },
+      "description": "Individual payment disbursements per beneficiary"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable financial and administrative audit trail"
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "System configuration and demo state"
+    }
+  }
+}

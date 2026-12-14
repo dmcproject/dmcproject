@@ -1,0 +1,6 @@
+{
+  "name": "Dithwa House Payment Management System",
+  "description": "Official housing assistance deposit and disbursement tracking system for the Disaster Management Division, Divisional Secretariat, Manthai West, Sri Lanka.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
