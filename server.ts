@@ -5,17 +5,17 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
-import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const FIREBASE_PROJECT_ID = 'dmc-project-5af2b';
 const INTERNAL_STAFF_EMAIL_DOMAIN = 'manthaiwest.dithwa.lk';
 const TRUSTED_INITIAL_ADMIN_EMAIL = 'dsmanthai26@gmail.com';
 
 const adminApp = getApps().length
   ? getApp()
-  : initializeApp({ projectId: firebaseConfig.projectId });
+  : initializeApp({ projectId: FIREBASE_PROJECT_ID });
 const adminAuth = getAuth(adminApp);
 
 interface AuthenticatedRequest extends express.Request {

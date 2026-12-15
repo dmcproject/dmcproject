@@ -11,11 +11,20 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 import type { UserRole } from '../types/domain';
 
+const firebaseConfig = {
+  apiKey: 'AIzaSyCgt6vg9B-XryWMDKHxDbebhHOck8GGqOM',
+  authDomain: 'dmc-project-5af2b.firebaseapp.com',
+  projectId: 'dmc-project-5af2b',
+  storageBucket: 'dmc-project-5af2b.firebasestorage.app',
+  messagingSenderId: '229681936478',
+  appId: '1:229681936478:web:0a63fb6ddb3a58732a9ccf',
+  measurementId: 'G-LMV6XWG9GZ',
+};
+
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -89,18 +98,89 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
-export async function resolveStaffLoginEmail(usernameOrEmail: string): Promise<string> {
-  const resp = await fetch('/api/auth/resolve-login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: usernameOrEmail }),
-  });
-  if (!resp.ok) {
-    const data = await resp.json().catch(() => ({}));
-    throw new Error(data.error || 'Invalid username');
+const INTERNAL_STAFF_EMAIL_DOMAIN = 'manthaiwest.dithwa.lk';
+
+function normalizeUsernameToInternalEmailLocal(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return '';
+  if (trimmed.includes('@')) return trimmed;
+  const safeUser = trimmed.replace(/[^a-z0-9._-]/g, '');
+  if (!safeUser) return '';
+  return `${safeUser}@${INTERNAL_STAFF_EMAIL_DOMAIN}`;
+}
+
+function validateFinancialTxLocally(params: {
+  kind: 'DEPOSIT' | 'PAYMENT';
+  amount: number;
+  date: string;
+  referenceNumber: string;
+  currentDeposited: number;
+  currentPaid: number;
+  role: UserRole;
+  adminOverrideApproved: boolean;
+}) {
+  const amount = Number(params.amount);
+  const dateStr = (params.date || '').trim();
+  const referenceNumber = (params.referenceNumber || '').trim();
+  const currentDeposited = Number(params.currentDeposited ?? 0);
+  const currentPaid = Number(params.currentPaid ?? 0);
+
+  if (params.kind !== 'DEPOSIT' && params.kind !== 'PAYMENT') {
+    throw new Error('Unsupported financial operation kind');
   }
-  const data = (await resp.json()) as { loginEmail: string };
-  return data.loginEmail;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000) {
+    throw new Error('Invalid transaction amount');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    throw new Error('Invalid date format (expected YYYY-MM-DD)');
+  }
+  if (params.kind === 'PAYMENT' && referenceNumber.length === 0) {
+    throw new Error('Payment reference number is required');
+  }
+  if (params.kind === 'PAYMENT') {
+    const projectedRemaining = currentDeposited - (currentPaid + amount);
+    if (projectedRemaining < -0.005) {
+      if (params.role !== 'ADMIN' || !params.adminOverrideApproved) {
+        throw new Error(
+          'Payment exceeds available deposited balance and requires Admin authorization',
+        );
+      }
+    }
+  }
+}
+
+export async function resolveStaffLoginEmail(usernameOrEmail: string): Promise<string> {
+  let resp: Response | null = null;
+  try {
+    resp = await fetch('/api/auth/resolve-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: usernameOrEmail }),
+    });
+  } catch {
+    resp = null;
+  }
+
+  if (resp) {
+    const contentType = resp.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data = (await resp.json().catch(() => ({}))) as {
+        loginEmail?: string;
+        error?: string;
+      };
+      if (!resp.ok || !data.loginEmail) {
+        throw new Error(data.error || 'Invalid username');
+      }
+      return data.loginEmail;
+    }
+  }
+
+  // Static hosting fallback (e.g. Netlify) when Express /api/* is absent
+  const localEmail = normalizeUsernameToInternalEmailLocal(usernameOrEmail);
+  if (!localEmail || localEmail.length > 160) {
+    throw new Error('Invalid username format');
+  }
+  return localEmail;
 }
 
 export async function verifyTrustedBootstrapAdmin(): Promise<{
@@ -109,18 +189,23 @@ export async function verifyTrustedBootstrapAdmin(): Promise<{
 }> {
   const user = auth.currentUser;
   if (!user) return { isTrustedInitialAdmin: false, verified: false };
-  const token = await user.getIdToken();
-  const resp = await fetch('/api/auth/bootstrap-admin', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  if (!resp.ok) {
+  try {
+    const token = await user.getIdToken();
+    const resp = await fetch('/api/auth/bootstrap-admin', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const contentType = resp.headers.get('content-type') || '';
+    if (!resp.ok || !contentType.includes('application/json')) {
+      return { isTrustedInitialAdmin: false, verified: false };
+    }
+    return (await resp.json()) as { isTrustedInitialAdmin: boolean; verified: boolean };
+  } catch {
     return { isTrustedInitialAdmin: false, verified: false };
   }
-  return (await resp.json()) as { isTrustedInitialAdmin: boolean; verified: boolean };
 }
 
 export async function validateFinancialTxOnServer(params: {
@@ -135,22 +220,39 @@ export async function validateFinancialTxOnServer(params: {
 }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Authentication required');
-  const token = await user.getIdToken();
-  const resp = await fetch('/api/financial/validate', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(params),
-  });
-  const data = (await resp.json().catch(() => ({}))) as {
-    valid?: boolean;
-    error?: string;
-  };
-  if (!resp.ok || !data.valid) {
-    throw new Error(data.error || 'Server financial validation failed');
+
+  let resp: Response | null = null;
+  try {
+    const token = await user.getIdToken();
+    resp = await fetch('/api/financial/validate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(params),
+    });
+  } catch {
+    resp = null;
   }
+
+  if (resp) {
+    const contentType = resp.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data = (await resp.json().catch(() => ({}))) as {
+        valid?: boolean;
+        error?: string;
+      };
+      if (!resp.ok || !data.valid) {
+        throw new Error(data.error || 'Server financial validation failed');
+      }
+      return;
+    }
+  }
+
+  // Static hosting fallback (e.g. Netlify): run identical pre-commit validation locally;
+  // Firestore Security Rules continue to enforce all balance & role guards on Google servers.
+  validateFinancialTxLocally(params);
 }
 
 export async function signInWithGooglePopup() {

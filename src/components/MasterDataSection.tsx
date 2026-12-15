@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Building2, MapPin, Plus } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, MapPin, Plus } from 'lucide-react';
 import type { GNDivision, Language, SamurdhiBank, UserProfile } from '../types/domain';
 import { getT } from '../i18n/translations';
 import {
@@ -27,12 +27,14 @@ export function GNDivisionSection({
   const [nameEn, setNameEn] = useState('');
   const [nameTa, setNameTa] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const visible = gnDivisions.filter((g) => g.isDemo === isDemoMode);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !nameEn.trim() || !nameTa.trim()) return;
+    setMsg(null);
     setSubmitting(true);
     try {
       await createGNDivision({
@@ -45,6 +47,9 @@ export function GNDivisionSection({
       setCode('');
       setNameEn('');
       setNameTa('');
+      setMsg({ type: 'ok', text: t.common.success });
+    } catch (err: unknown) {
+      setMsg({ type: 'err', text: err instanceof Error ? err.message : String(err) });
     } finally {
       setSubmitting(false);
     }
@@ -52,16 +57,21 @@ export function GNDivisionSection({
 
   const handleToggle = async (gn: GNDivision) => {
     if (user.role !== 'ADMIN') return;
-    await updateGNDivision(
-      gn,
-      {
-        code: gn.code,
-        divisionNameEnglish: gn.divisionNameEnglish,
-        divisionNameTamil: gn.divisionNameTamil,
-        active: !gn.active,
-      },
-      user,
-    );
+    setMsg(null);
+    try {
+      await updateGNDivision(
+        gn,
+        {
+          code: gn.code,
+          divisionNameEnglish: gn.divisionNameEnglish,
+          divisionNameTamil: gn.divisionNameTamil,
+          active: !gn.active,
+        },
+        user,
+      );
+    } catch (err: unknown) {
+      setMsg({ type: 'err', text: err instanceof Error ? err.message : String(err) });
+    }
   };
 
   return (
@@ -71,6 +81,23 @@ export function GNDivisionSection({
           <MapPin className="w-5 h-5 text-[#0F294A]" />
           <h1 className="text-lg font-bold text-[#0F294A]">{t.master.gnTitle}</h1>
         </div>
+
+        {msg && (
+          <div
+            className={`mt-4 p-3 rounded-lg text-xs flex items-center gap-2 border ${
+              msg.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-red-50 border-red-200 text-red-800'
+            }`}
+          >
+            {msg.type === 'ok' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{msg.text}</span>
+          </div>
+        )}
 
         <form onSubmit={handleAdd} className="mt-5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div>
@@ -178,12 +205,14 @@ export function SamurdhiBankSection({
   const [nameTa, setNameTa] = useState('');
   const [branch, setBranch] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const visible = samurdhiBanks.filter((b) => b.isDemo === isDemoMode);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !nameEn.trim() || !nameTa.trim()) return;
+    setMsg(null);
     setSubmitting(true);
     try {
       await createSamurdhiBank({
@@ -198,6 +227,9 @@ export function SamurdhiBankSection({
       setNameEn('');
       setNameTa('');
       setBranch('');
+      setMsg({ type: 'ok', text: t.common.success });
+    } catch (err: unknown) {
+      setMsg({ type: 'err', text: err instanceof Error ? err.message : String(err) });
     } finally {
       setSubmitting(false);
     }
@@ -205,17 +237,22 @@ export function SamurdhiBankSection({
 
   const handleToggle = async (bank: SamurdhiBank) => {
     if (user.role !== 'ADMIN') return;
-    await updateSamurdhiBank(
-      bank,
-      {
-        code: bank.code,
-        bankNameEnglish: bank.bankNameEnglish,
-        bankNameTamil: bank.bankNameTamil,
-        branch: bank.branch,
-        active: !bank.active,
-      },
-      user,
-    );
+    setMsg(null);
+    try {
+      await updateSamurdhiBank(
+        bank,
+        {
+          code: bank.code,
+          bankNameEnglish: bank.bankNameEnglish,
+          bankNameTamil: bank.bankNameTamil,
+          branch: bank.branch,
+          active: !bank.active,
+        },
+        user,
+      );
+    } catch (err: unknown) {
+      setMsg({ type: 'err', text: err instanceof Error ? err.message : String(err) });
+    }
   };
 
   return (
@@ -225,6 +262,23 @@ export function SamurdhiBankSection({
           <Building2 className="w-5 h-5 text-[#0F294A]" />
           <h1 className="text-lg font-bold text-[#0F294A]">{t.master.bankTitle}</h1>
         </div>
+
+        {msg && (
+          <div
+            className={`mt-4 p-3 rounded-lg text-xs flex items-center gap-2 border ${
+              msg.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-red-50 border-red-200 text-red-800'
+            }`}
+          >
+            {msg.type === 'ok' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{msg.text}</span>
+          </div>
+        )}
 
         <form onSubmit={handleAdd} className="mt-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
           <div>

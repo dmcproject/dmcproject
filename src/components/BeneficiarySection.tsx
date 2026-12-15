@@ -126,37 +126,49 @@ export function BeneficiaryRegistrationView({
   const handleQuickAddGn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gnCode.trim() || !gnNameEn.trim() || !gnNameTa.trim()) return;
-    const created = await createGNDivision({
-      code: gnCode.trim(),
-      divisionNameEnglish: gnNameEn.trim(),
-      divisionNameTamil: gnNameTa.trim(),
-      isDemo: isDemoMode,
-      actor: user,
-    });
-    setGnDivisionId(created.divisionId);
-    setGnCode('');
-    setGnNameEn('');
-    setGnNameTa('');
-    setShowAddGn(false);
+    setErrorMsg(null);
+    try {
+      const created = await createGNDivision({
+        code: gnCode.trim(),
+        divisionNameEnglish: gnNameEn.trim(),
+        divisionNameTamil: gnNameTa.trim(),
+        isDemo: isDemoMode,
+        actor: user,
+      });
+      setGnDivisionId(created.divisionId);
+      setGnCode('');
+      setGnNameEn('');
+      setGnNameTa('');
+      setShowAddGn(false);
+    } catch (err: unknown) {
+      setShowAddGn(false);
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleQuickAddBank = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bankCode.trim() || !bankNameEn.trim() || !bankNameTa.trim()) return;
-    const created = await createSamurdhiBank({
-      code: bankCode.trim(),
-      bankNameEnglish: bankNameEn.trim(),
-      bankNameTamil: bankNameTa.trim(),
-      branch: bankBranch.trim() || bankNameEn.trim(),
-      isDemo: isDemoMode,
-      actor: user,
-    });
-    setSamurdhiBankId(created.bankId);
-    setBankCode('');
-    setBankNameEn('');
-    setBankNameTa('');
-    setBankBranch('');
-    setShowAddBank(false);
+    setErrorMsg(null);
+    try {
+      const created = await createSamurdhiBank({
+        code: bankCode.trim(),
+        bankNameEnglish: bankNameEn.trim(),
+        bankNameTamil: bankNameTa.trim(),
+        branch: bankBranch.trim() || bankNameEn.trim(),
+        isDemo: isDemoMode,
+        actor: user,
+      });
+      setSamurdhiBankId(created.bankId);
+      setBankCode('');
+      setBankNameEn('');
+      setBankNameTa('');
+      setBankBranch('');
+      setShowAddBank(false);
+    } catch (err: unknown) {
+      setShowAddBank(false);
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
